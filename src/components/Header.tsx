@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Menu, X } from 'lucide-react';
 import { DesktopNavigation, MobileNavigation } from './Navigation';
 import type { ModalKind } from './InfoModal';
+import cytitrustfundLogo from '../assets/images/cytitrustfund-logo.png';
 
 interface HeaderProps {
   onOpenModal: (kind: ModalKind) => void;
@@ -12,18 +13,16 @@ export function Header({ onOpenModal }: HeaderProps) {
 
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-sm border-b border-[#E2E7ED]">
-      <div className="max-w-7xl mx-auto px-5 sm:px-6 lg:px-8 h-18 flex items-center justify-between gap-6">
-        {/* Left: Typographic Wordmark */}
+      <div className="max-w-7xl mx-auto px-5 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-6">
+        {/* Left: Official Logo */}
         <a
           href="#top"
-          className="inline-flex flex-col shrink-0 group focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#2457A7]"
+          className="inline-flex items-center shrink-0 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#2457A7]"
         >
-          <span className="text-sm sm:text-base font-bold tracking-[0.12em] text-[#102B50] whitespace-nowrap">
-            CYTITRUSTFUND BANK PLC
-          </span>
-          <span
-            className="h-0.5 w-8 bg-[#C5A46D] mt-1 transition-all duration-200 group-hover:w-12"
-            aria-hidden="true"
+          <img
+            src={cytitrustfundLogo}
+            alt="Cytitrustfund Bank Plc"
+            className="h-11 sm:h-12 w-auto object-contain"
           />
         </a>
 

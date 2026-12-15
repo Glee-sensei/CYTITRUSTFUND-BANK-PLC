@@ -1,4 +1,5 @@
 import type { ModalKind } from './InfoModal';
+import cytitrustfundLogo from '../assets/images/cytitrustfund-logo.png';
 
 interface FooterProps {
   onOpenModal: (kind: ModalKind) => void;
@@ -11,12 +12,16 @@ export function Footer({ onOpenModal }: FooterProps) {
         <div className="grid grid-cols-1 md:grid-cols-12 gap-10 pb-12 border-b border-white/15">
           {/* Institutional Identity Column */}
           <div className="md:col-span-4 space-y-4">
-            <div>
-              <p className="text-sm sm:text-base font-bold tracking-[0.12em] text-white">
-                CYTITRUSTFUND BANK PLC
-              </p>
-              <div className="w-10 h-0.5 bg-[#C5A46D] mt-2" aria-hidden="true" />
-            </div>
+            <a
+              href="#top"
+              className="inline-block bg-white rounded-md px-3.5 py-2 shadow-xs focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#C5A46D]"
+            >
+              <img
+                src={cytitrustfundLogo}
+                alt="Cytitrustfund Bank Plc"
+                className="h-12 w-auto object-contain"
+              />
+            </a>
             <p className="text-sm text-slate-300 leading-relaxed max-w-xs">
               Personal banking, USD, EUR, and GBP multi-currency accounts, and structured digital account management.
             </p>
