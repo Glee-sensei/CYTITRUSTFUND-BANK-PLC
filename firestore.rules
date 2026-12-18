@@ -89,6 +89,65 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    function isValidBankAccount(data) {
+      return data.keys().hasAll([
+          'uid', 'ownerName', 'ownerEmail', 'accountStatus',
+          'accountNumberUsd', 'accountNumberEur', 'accountNumberGbp',
+          'balanceUsd', 'balanceEur', 'balanceGbp', 'riskNote',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'ownerName', 'ownerEmail', 'accountStatus',
+          'accountNumberUsd', 'accountNumberEur', 'accountNumberGbp',
+          'balanceUsd', 'balanceEur', 'balanceGbp', 'riskNote',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 120 &&
+        data.ownerEmail is string && data.ownerEmail.size() >= 3 && data.ownerEmail.size() <= 254 &&
+        data.accountStatus in ['active', 'under_review', 'restricted'] &&
+        data.accountNumberUsd is string && data.accountNumberUsd.size() >= 4 && data.accountNumberUsd.size() <= 32 &&
+        data.accountNumberEur is string && data.accountNumberEur.size() >= 4 && data.accountNumberEur.size() <= 32 &&
+        data.accountNumberGbp is string && data.accountNumberGbp.size() >= 4 && data.accountNumberGbp.size() <= 32 &&
+        (data.balanceUsd is int || data.balanceUsd is float) && data.balanceUsd >= 0 && data.balanceUsd <= 1000000000 &&
+        (data.balanceEur is int || data.balanceEur is float) && data.balanceEur >= 0 && data.balanceEur <= 1000000000 &&
+        (data.balanceGbp is int || data.balanceGbp is float) && data.balanceGbp >= 0 && data.balanceGbp <= 1000000000 &&
+        data.riskNote is string && data.riskNote.size() <= 500 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBankTransaction(data) {
+      return data.keys().hasAll([
+          'txId', 'ownerUid', 'ownerName', 'ownerEmail',
+          'currency', 'direction', 'amount', 'description',
+          'reference', 'category', 'status', 'initiatedBy',
+          'adminNote', 'effectiveDate', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'txId', 'ownerUid', 'ownerName', 'ownerEmail',
+          'currency', 'direction', 'amount', 'description',
+          'reference', 'category', 'status', 'initiatedBy',
+          'adminNote', 'effectiveDate', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.txId) &&
+        isValidId(data.ownerUid) &&
+        data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 120 &&
+        data.ownerEmail is string && data.ownerEmail.size() >= 3 && data.ownerEmail.size() <= 254 &&
+        data.currency in ['USD', 'EUR', 'GBP'] &&
+        data.direction in ['credit', 'debit'] &&
+        (data.amount is int || data.amount is float) && data.amount > 0 && data.amount <= 100000000 &&
+        data.description is string && data.description.size() >= 1 && data.description.size() <= 240 &&
+        data.reference is string && data.reference.size() >= 1 && data.reference.size() <= 120 &&
+        data.category in ['transfer', 'deposit', 'withdrawal', 'adjustment', 'fee'] &&
+        data.status in ['pending', 'approved', 'declined'] &&
+        data.initiatedBy in ['user', 'admin'] &&
+        data.adminNote is string && data.adminNote.size() <= 500 &&
+        data.effectiveDate is string && data.effectiveDate.size() >= 1 && data.effectiveDate.size() <= 40 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     // --- Collection: /admins/{adminUid} ---
     match /admins/{adminUid} {
       allow get: if isVerified() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
@@ -140,7 +199,6 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         (
-          // Tier 1: Administrator can reply, resolve/reopen, or mark admin messages read
           (
             isAdmin() &&
             incoming().diff(existing()).affectedKeys().hasOnly([
@@ -148,12 +206,10 @@ service cloud.firestore {
               'unreadForAdmin', 'unreadForVisitor', 'updatedAt'
             ])
           ) ||
-          // Tier 2: Thread owner (visitor) while thread is still open
           (
             existing().visitorUid == request.auth.uid &&
             existing().status != 'resolved' &&
             (
-              // Action: Visitor sends follow-up message
               (
                 incoming().status == 'open' &&
                 incoming().lastSenderRole == 'visitor' &&
@@ -164,7 +220,6 @@ service cloud.firestore {
                   'unreadForAdmin', 'unreadForVisitor', 'updatedAt'
                 ])
               ) ||
-              // Action: Visitor clears unread admin replies
               (
                 incoming().status == existing().status &&
                 incoming().lastMessageText == existing().lastMessageText &&
@@ -216,6 +271,96 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if false;
       }
+    }
+
+    // --- Collection: /bank_accounts/{uid} ---
+    match /bank_accounts/{uid} {
+      allow get: if isVerified() && isValidId(uid) && (
+        request.auth.uid == uid ||
+        isAdmin()
+      );
+      allow list: if isVerified() && (
+        existing().uid == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isVerified() &&
+        isValidId(uid) &&
+        isValidBankAccount(incoming()) &&
+        incoming().uid == uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            uid == request.auth.uid &&
+            incoming().ownerEmail == request.auth.token.email &&
+            incoming().accountStatus == 'active' &&
+            incoming().balanceUsd == 18450 &&
+            incoming().balanceEur == 7240.5 &&
+            incoming().balanceGbp == 5610.25 &&
+            incoming().riskNote == ''
+          )
+        );
+      allow update: if isAdmin() &&
+        isValidId(uid) &&
+        isValidBankAccount(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().ownerEmail == existing().ownerEmail &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'ownerName', 'accountStatus', 'balanceUsd', 'balanceEur',
+          'balanceGbp', 'riskNote', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // --- Collection: /transactions/{txId} ---
+    match /transactions/{txId} {
+      allow get: if isVerified() && isValidId(txId) && (
+        existing().ownerUid == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isVerified() && (
+        existing().ownerUid == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isVerified() &&
+        isValidId(txId) &&
+        isValidBankTransaction(incoming()) &&
+        incoming().txId == txId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/bank_accounts/$(incoming().ownerUid)) &&
+        (
+          (
+            isAdmin() &&
+            incoming().initiatedBy == 'admin'
+          ) ||
+          (
+            incoming().ownerUid == request.auth.uid &&
+            incoming().ownerEmail == request.auth.token.email &&
+            incoming().initiatedBy == 'user' &&
+            incoming().status == 'pending' &&
+            incoming().adminNote == '' &&
+            get(/databases/$(database)/documents/bank_accounts/$(request.auth.uid)).data.accountStatus == 'active'
+          )
+        );
+      allow update: if isAdmin() &&
+        isValidId(txId) &&
+        isValidBankTransaction(incoming()) &&
+        incoming().txId == existing().txId &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().ownerEmail == existing().ownerEmail &&
+        incoming().initiatedBy == existing().initiatedBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'currency', 'direction', 'amount', 'description',
+          'reference', 'category', 'status', 'adminNote',
+          'effectiveDate', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(txId);
     }
   }
 }

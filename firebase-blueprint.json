@@ -172,6 +172,214 @@
         "text",
         "createdAt"
       ]
+    },
+    "BankAccount": {
+      "title": "BankAccount",
+      "description": "Multi-currency client banking profile monitored and administered by Cytitrustfund Bank Plc.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the account holder."
+        },
+        "ownerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Account holder full name."
+        },
+        "ownerEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254,
+          "description": "Verified account holder email address."
+        },
+        "accountStatus": {
+          "type": "string",
+          "enum": ["active", "under_review", "restricted"],
+          "description": "Current operational and monitoring status of the account."
+        },
+        "accountNumberUsd": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "description": "Masked or reference USD account identifier."
+        },
+        "accountNumberEur": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "description": "Masked or reference EUR account identifier."
+        },
+        "accountNumberGbp": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "description": "Masked or reference GBP account identifier."
+        },
+        "balanceUsd": {
+          "type": "number",
+          "description": "Available USD balance."
+        },
+        "balanceEur": {
+          "type": "number",
+          "description": "Available EUR balance."
+        },
+        "balanceGbp": {
+          "type": "number",
+          "description": "Available GBP balance."
+        },
+        "riskNote": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500,
+          "description": "Internal administrator monitoring note for the account."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the account profile was initialized."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest balance or monitoring update."
+        }
+      },
+      "required": [
+        "uid",
+        "ownerName",
+        "ownerEmail",
+        "accountStatus",
+        "accountNumberUsd",
+        "accountNumberEur",
+        "accountNumberGbp",
+        "balanceUsd",
+        "balanceEur",
+        "balanceGbp",
+        "riskNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BankTransaction": {
+      "title": "BankTransaction",
+      "description": "Client or administrator-initiated transaction ledger entry subject to admin approval and history management.",
+      "type": "object",
+      "properties": {
+        "txId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique transaction document identifier."
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the user bank account this transaction affects."
+        },
+        "ownerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Account holder display name."
+        },
+        "ownerEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254,
+          "description": "Account holder verified email."
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["USD", "EUR", "GBP"],
+          "description": "Transaction currency."
+        },
+        "direction": {
+          "type": "string",
+          "enum": ["credit", "debit"],
+          "description": "Whether the transaction credits or debits the account balance."
+        },
+        "amount": {
+          "type": "number",
+          "description": "Positive transaction amount."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "description": "Ledger description displayed in account history."
+        },
+        "reference": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Payment reference or beneficiary details."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["transfer", "deposit", "withdrawal", "adjustment", "fee"],
+          "description": "Transaction classification."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "declined"],
+          "description": "Approval state of the transaction."
+        },
+        "initiatedBy": {
+          "type": "string",
+          "enum": ["user", "admin"],
+          "description": "Whether the user requested or an administrator initiated the transaction."
+        },
+        "adminNote": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500,
+          "description": "Optional note recorded by the administrator."
+        },
+        "effectiveDate": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Editable posting date shown in account history (YYYY-MM-DD)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the transaction was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last status or history update."
+        }
+      },
+      "required": [
+        "txId",
+        "ownerUid",
+        "ownerName",
+        "ownerEmail",
+        "currency",
+        "direction",
+        "amount",
+        "description",
+        "reference",
+        "category",
+        "status",
+        "initiatedBy",
+        "adminNote",
+        "effectiveDate",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -192,6 +400,18 @@
         "$ref": "#/entities/ChatMessage"
       },
       "description": "Chronological messages inside a live chat support thread."
+    },
+    "/bank_accounts/{uid}": {
+      "schema": {
+        "$ref": "#/entities/BankAccount"
+      },
+      "description": "Multi-currency client accounts monitored and managed by administrators."
+    },
+    "/transactions/{txId}": {
+      "schema": {
+        "$ref": "#/entities/BankTransaction"
+      },
+      "description": "Transaction approval queue and client account ledger history."
     }
   }
 }

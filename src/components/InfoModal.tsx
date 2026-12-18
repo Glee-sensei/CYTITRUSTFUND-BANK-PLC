@@ -1,5 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
+import { useFirebaseAuth } from '../context/FirebaseAuthContext';
+import { signInWithGoogle } from '../lib/firebase';
+import { ensureUserBankAccount } from '../lib/bankingService';
 
 export type ModalKind =
   | 'signin'
@@ -28,25 +31,24 @@ const MODAL_CONTENT: Record<
     subtitle: 'Digital Banking Access',
     title: 'Online Banking Sign In',
     body: [
-      'Customer authentication and live session management for Cytitrustfund Bank Plc will connect to the Python Django REST API and PostgreSQL database in the next implementation stage.',
-      'This release presents the public-facing website and static dashboard preview without live authentication or database persistence.',
+      'Sign in with your Google account to view your live USD, EUR, and GBP balances, submit transaction requests for administrator review, and track your real-time account history.',
     ],
     bullets: [
       'Supported account currencies: USD, EUR, and GBP',
-      'Planned backend stack: Python Django, Django REST Framework, PostgreSQL',
+      'Live administrator approval workflow and account monitoring',
     ],
   },
   'open-account': {
-    subtitle: 'Account Information',
+    subtitle: 'Account Onboarding',
     title: 'Open an Account with Cytitrustfund Bank Plc',
     body: [
       'Cytitrustfund Bank Plc offers Personal Banking and Multi-Currency accounts denominated in United States Dollars (USD), Euros (EUR), and British Pounds (GBP).',
-      'Online account onboarding and customer registration workflows will be connected once the Django backend service is active.',
+      'Sign in with Google below to activate your multi-currency account profile immediately.',
     ],
     bullets: [
       'Personal everyday account management',
       'Segregated USD, EUR, and GBP account support',
-      'Transparent statement and transfer history tracking',
+      'Real-time transfer requests and statement history tracking',
     ],
   },
   faq: {
@@ -54,37 +56,39 @@ const MODAL_CONTENT: Record<
     title: 'Frequently Asked Questions',
     body: [
       'Which currencies does Cytitrustfund Bank Plc support? Accounts are offered exclusively in United States Dollars (USD), Euros (EUR), and British Pounds (GBP).',
-      'Are live transactions active on this homepage? No. This public website demonstrates the institutional frontend and static sample preview prior to backend API integration.',
+      'How are transactions processed? Client transfer and deposit requests enter a pending review state until approved by an administrator, updating your live balance immediately upon approval.',
     ],
   },
   contact: {
     subtitle: 'Customer Support',
     title: 'Contact Cytitrustfund Bank Plc',
     body: [
-      'For questions regarding account services, supported currencies, or digital banking access, support enquiries are handled through the Customer Support desk.',
-      'Note: Because Cytitrustfund Bank Plc is an academic software engineering simulation, no live telephone or email customer service desk operates for real financial accounts.',
+      'For questions regarding account services, supported currencies, or pending transactions, use the floating Live Chat button in the bottom-right corner to reach an administrator directly.',
     ],
   },
   privacy: {
     subtitle: 'Legal Information',
     title: 'Privacy Policy',
     body: [
-      'This public homepage does not collect, store, or transmit personal or financial data to external servers.',
-      'When connected to the planned Django and PostgreSQL backend in subsequent phases, data handling will follow documented academic project privacy specifications.',
+      'Authenticated sessions store only your verified account profile, multi-currency balances, transaction records, and live support messages within secured database rules.',
     ],
   },
   terms: {
     subtitle: 'Legal Information',
     title: 'Terms and Conditions',
     body: [
-      'Cytitrustfund Bank Plc is a fictional banking institution designed for academic software engineering evaluation.',
-      'All account balances and activity entries displayed on the digital banking preview are illustrative demonstration data only.',
+      'Cytitrustfund Bank Plc is an academic software engineering simulation. Account balances and transactions demonstrate real-time multi-currency banking administration.',
     ],
   },
 };
 
 export function InfoModal({ kind, onClose, onOpenAdmin }: InfoModalProps) {
+  const { user } = useFirebaseAuth();
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
   useEffect(() => {
+    setErrorMsg(null);
     if (!kind) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -98,6 +102,29 @@ export function InfoModal({ kind, onClose, onOpenAdmin }: InfoModalProps) {
   if (!kind) return null;
 
   const content = MODAL_CONTENT[kind];
+  const isAuthModal = kind === 'signin' || kind === 'open-account';
+
+  async function handleClientAccess() {
+    setErrorMsg(null);
+    setLoading(true);
+    try {
+      const targetUser = user ?? (await signInWithGoogle()).user;
+      if (targetUser) {
+        await ensureUserBankAccount(targetUser);
+      }
+      onClose();
+      document
+        .getElementById('digital-banking')
+        ?.scrollIntoView({ behavior: 'smooth' });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (!msg.includes('popup-closed-by-user')) {
+        setErrorMsg('Unable to complete sign-in. Please allow popups and try again.');
+      }
+    } finally {
+      setLoading(false);
+    }
+  }
 
   return (
     <div
@@ -160,6 +187,12 @@ export function InfoModal({ kind, onClose, onOpenAdmin }: InfoModalProps) {
             </ul>
           )}
 
+          {errorMsg && (
+            <p className="text-xs text-[#DC2626] bg-[#DC2626]/10 border border-[#DC2626]/20 rounded-md px-3 py-2">
+              {errorMsg}
+            </p>
+          )}
+
           <div className="pt-4 flex flex-wrap items-center justify-end gap-3">
             {kind === 'signin' && onOpenAdmin && (
               <button
@@ -170,6 +203,22 @@ export function InfoModal({ kind, onClose, onOpenAdmin }: InfoModalProps) {
                 Administrator Panel
               </button>
             )}
+
+            {isAuthModal && (
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => void handleClientAccess()}
+                className="px-5 py-2.5 text-sm font-semibold text-white bg-[#2457A7] rounded-md hover:bg-[#102B50] disabled:opacity-60 transition-colors"
+              >
+                {loading
+                  ? 'Connecting...'
+                  : user
+                    ? 'Open My Online Account'
+                    : 'Sign In with Google'}
+              </button>
+            )}
+
             <button
               type="button"
               onClick={onClose}
