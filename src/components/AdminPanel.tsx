@@ -16,20 +16,30 @@ import {
 } from 'firebase/firestore';
 import {
   ArrowLeft,
+  BarChart3,
   CheckCircle2,
   ClipboardCheck,
   ExternalLink,
+  FileSearch,
   Inbox,
+  LayoutDashboard,
+  ListOrdered,
   LogOut,
   MessageSquareText,
+  RefreshCw,
   RotateCcw,
   Search,
   Send,
+  ServerCrash,
+  Settings,
   ShieldAlert,
   ShieldCheck,
+  UserCog,
   Users,
+  Wallet,
 } from 'lucide-react';
 import { useFirebaseAuth } from '../context/FirebaseAuthContext';
+import { useBankingProfile } from '../context/BankingProfileContext';
 import {
   db,
   handleFirestoreError,
@@ -45,15 +55,33 @@ import {
   type ChatMessage,
   type ChatThread,
 } from '../lib/chatService';
-import type { BankAccount, BankTransaction } from '../lib/bankingService';
-import { AdminApprovalsView } from './admin/AdminApprovalsView';
+import { AdminDashboardView } from './admin/AdminDashboardView';
+import { AdminCustomersView } from './admin/AdminCustomersView';
 import { AdminAccountsView } from './admin/AdminAccountsView';
+import { AdminTransactionsView } from './admin/AdminTransactionsView';
+import { AdminApprovalsView } from './admin/AdminApprovalsView';
+import { AdminStaffView } from './admin/AdminStaffView';
+import { AdminAuditLogsView } from './admin/AdminAuditLogsView';
+import { AdminReportsView } from './admin/AdminReportsView';
+import { AdminSettingsView } from './admin/AdminSettingsView';
 
-type AdminModule = 'approvals' | 'accounts' | 'chat';
+type AdminModule =
+  | 'dashboard'
+  | 'customers'
+  | 'accounts'
+  | 'transactions'
+  | 'approvals'
+  | 'chat'
+  | 'staff'
+  | 'audit'
+  | 'reports'
+  | 'settings';
+
 type QueueFilter = 'all' | 'open' | 'unread' | 'resolved';
 
 interface AdminPanelProps {
   onExitAdmin: () => void;
+  onOpenCustomerPortal?: () => void;
 }
 
 function formatTimestamp(ts: Timestamp | null): string {
@@ -98,19 +126,23 @@ const CANNED_REPLIES = [
   },
 ];
 
-export function AdminPanel({ onExitAdmin }: AdminPanelProps) {
-  const { authReady, user, isAdmin, adminCheckPending } = useFirebaseAuth();
-  const [activeModule, setActiveModule] = useState<AdminModule>('approvals');
+export function AdminPanel({ onExitAdmin, onOpenCustomerPortal }: AdminPanelProps) {
+  const { authReady, user, isAdmin: isFirestoreChatAdmin, adminCheckPending } =
+    useFirebaseAuth();
+  const {
+    authMe,
+    loading: profileLoading,
+    error: profileError,
+    isBackendOffline,
+    isBankStaff,
+    refreshProfile,
+  } = useBankingProfile();
 
-  // Shared admin real-time collections
+  const [activeModule, setActiveModule] = useState<AdminModule>('dashboard');
+
+  // Preserved Firestore Live Chat state
   const [threads, setThreads] = useState<ChatThread[]>([]);
   const [threadsLoaded, setThreadsLoaded] = useState(false);
-  const [accounts, setAccounts] = useState<BankAccount[]>([]);
-  const [accountsLoaded, setAccountsLoaded] = useState(false);
-  const [transactions, setTransactions] = useState<BankTransaction[]>([]);
-  const [transactionsLoaded, setTransactionsLoaded] = useState(false);
-
-  // Chat inbox state
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [filter, setFilter] = useState<QueueFilter>('all');
@@ -123,13 +155,9 @@ export function AdminPanel({ onExitAdmin }: AdminPanelProps) {
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!authReady || !user || !isAdmin) {
+    if (!authReady || !user || !isFirestoreChatAdmin) {
       setThreads([]);
       setThreadsLoaded(false);
-      setAccounts([]);
-      setAccountsLoaded(false);
-      setTransactions([]);
-      setTransactionsLoaded(false);
       return;
     }
 
@@ -144,39 +172,17 @@ export function AdminPanel({ onExitAdmin }: AdminPanelProps) {
       }
     );
 
-    const unsubAccounts = onSnapshot(
-      query(collection(db, 'bank_accounts'), orderBy('updatedAt', 'desc'), limit(100)),
-      (snapshot) => {
-        setAccounts(snapshot.docs.map((d) => d.data() as BankAccount));
-        setAccountsLoaded(true);
-      },
-      (error) => {
-        handleFirestoreError(error, OperationType.LIST, 'bank_accounts');
-      }
-    );
-
-    const unsubTransactions = onSnapshot(
-      query(collection(db, 'transactions'), orderBy('createdAt', 'desc'), limit(100)),
-      (snapshot) => {
-        setTransactions(snapshot.docs.map((d) => d.data() as BankTransaction));
-        setTransactionsLoaded(true);
-      },
-      (error) => {
-        handleFirestoreError(error, OperationType.LIST, 'transactions');
-      }
-    );
-
     return () => {
       unsubThreads();
-      unsubAccounts();
-      unsubTransactions();
     };
-  }, [authReady, user, isAdmin]);
+  }, [authReady, user, isFirestoreChatAdmin]);
 
-  const pendingApprovalsCount = useMemo(
-    () => transactions.filter((t) => t.status === 'pending').length,
-    [transactions]
-  );
+  // If Django backend is offline while Firestore Support Desk is active, default straight to Support Desk
+  useEffect(() => {
+    if (isBackendOffline && isFirestoreChatAdmin && activeModule === 'dashboard') {
+      setActiveModule('chat');
+    }
+  }, [isBackendOffline, isFirestoreChatAdmin, activeModule]);
 
   const unreadChatCount = useMemo(
     () => threads.filter((t) => t.unreadForAdmin > 0).length,
@@ -205,17 +211,13 @@ export function AdminPanel({ onExitAdmin }: AdminPanelProps) {
   );
 
   useEffect(() => {
-    if (!authReady || !user || !isAdmin || !selectedThreadId) {
+    if (!authReady || !user || !isFirestoreChatAdmin || !selectedThreadId) {
       setMessages([]);
       return;
     }
 
     const path = `chat_threads/${selectedThreadId}/messages`;
-    const q = query(
-      collection(db, path),
-      orderBy('createdAt', 'asc'),
-      limit(200)
-    );
+    const q = query(collection(db, path), orderBy('createdAt', 'asc'), limit(200));
 
     const unsubscribe = onSnapshot(
       q,
@@ -228,17 +230,14 @@ export function AdminPanel({ onExitAdmin }: AdminPanelProps) {
     );
 
     return unsubscribe;
-  }, [authReady, user, isAdmin, selectedThreadId]);
+  }, [authReady, user, isFirestoreChatAdmin, selectedThreadId]);
 
   useEffect(() => {
-    if (!selectedThread || !isAdmin) return;
+    if (!selectedThread || !isFirestoreChatAdmin) return;
     if (selectedThread.unreadForAdmin > 0) {
-      void markAdminThreadRead(
-        selectedThread.threadId,
-        selectedThread.unreadForAdmin
-      );
+      void markAdminThreadRead(selectedThread.threadId, selectedThread.unreadForAdmin);
     }
-  }, [selectedThread, isAdmin]);
+  }, [selectedThread, isFirestoreChatAdmin]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -250,8 +249,7 @@ export function AdminPanel({ onExitAdmin }: AdminPanelProps) {
     try {
       await signInWithGoogle();
     } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : 'Unable to sign in with Google.';
+      const msg = err instanceof Error ? err.message : 'Unable to sign in with Google.';
       if (!msg.includes('popup-closed-by-user')) {
         setErrorText('Sign-in did not complete. Please allow popups and try again.');
       }
@@ -275,9 +273,7 @@ export function AdminPanel({ onExitAdmin }: AdminPanelProps) {
       });
       setReplyDraft('');
     } catch (err) {
-      setErrorText(
-        err instanceof Error ? err.message : 'Failed to send reply.'
-      );
+      setErrorText(err instanceof Error ? err.message : 'Failed to send reply.');
     } finally {
       setSending(false);
     }
@@ -300,8 +296,7 @@ export function AdminPanel({ onExitAdmin }: AdminPanelProps) {
     setErrorText(null);
     setStatusUpdating(true);
     try {
-      const nextStatus =
-        selectedThread.status === 'open' ? 'resolved' : 'open';
+      const nextStatus = selectedThread.status === 'open' ? 'resolved' : 'open';
       await updateAdminThreadStatus(selectedThread.threadId, nextStatus);
     } catch (err) {
       setErrorText(
@@ -312,11 +307,11 @@ export function AdminPanel({ onExitAdmin }: AdminPanelProps) {
     }
   }
 
-  if (!authReady || (user && adminCheckPending)) {
+  if (!authReady || (user && (adminCheckPending || profileLoading))) {
     return (
       <div className="min-h-screen bg-[#0B111A] text-slate-100 flex items-center justify-center px-5">
         <div className="text-sm text-slate-400 font-mono">
-          Verifying administrator session...
+          Verifying administrator session and banking permissions...
         </div>
       </div>
     );
@@ -345,10 +340,10 @@ export function AdminPanel({ onExitAdmin }: AdminPanelProps) {
               <ShieldCheck className="w-5 h-5" aria-hidden="true" />
             </div>
             <h1 className="text-xl font-semibold text-white">
-              Administrator Sign In
+              Staff &amp; Administrator Sign In
             </h1>
             <p className="text-sm text-slate-400 leading-relaxed">
-              Sign in with an authorized administrator Google account to approve transactions, monitor client accounts, manage ledger history, and respond to live support chats.
+              Sign in with an authorized bank staff Google account to access customer accounts, double-entry ledger operations, approvals, audit logs, and live support.
             </p>
           </div>
 
@@ -369,13 +364,15 @@ export function AdminPanel({ onExitAdmin }: AdminPanelProps) {
         </div>
 
         <div className="max-w-7xl w-full mx-auto text-center text-xs text-slate-500">
-          Cytitrustfund Bank Plc · Banking &amp; Support Administration
+          Cytitrustfund Bank Plc · Academic Banking Administration
         </div>
       </div>
     );
   }
 
-  if (!isAdmin) {
+  const hasPortalAccess = isBankStaff || (isBackendOffline && isFirestoreChatAdmin);
+
+  if (!hasPortalAccess) {
     return (
       <div className="min-h-screen bg-[#0B111A] text-slate-100 flex items-center justify-center px-5">
         <div className="max-w-md w-full bg-[#111827] border border-[#1E293B] rounded-lg p-8 space-y-5">
@@ -384,27 +381,48 @@ export function AdminPanel({ onExitAdmin }: AdminPanelProps) {
           </div>
           <div className="space-y-2">
             <h1 className="text-xl font-semibold text-white">
-              Administrator Access Required
+              {isBackendOffline
+                ? 'Django Banking API Unreachable'
+                : 'Staff Authorization Required'}
             </h1>
             <p className="text-sm text-slate-400 leading-relaxed">
-              You are currently signed in as{' '}
-              <span className="text-slate-200 font-medium">{user.email}</span>,
-              which does not hold administrator permissions for this console.
+              Signed in as <span className="text-slate-200 font-medium">{user.email}</span>.{' '}
+              {isBackendOffline
+                ? profileError || 'Start the Django REST backend server to verify staff permissions.'
+                : `Your current banking role is ${authMe?.user.role_display ?? 'Customer'}, which does not permit access to the Administrator Operations Console.`}
             </p>
           </div>
 
-          <div className="flex flex-col sm:flex-row gap-3 pt-2">
+          <div className="flex flex-col sm:flex-row flex-wrap gap-2.5 pt-2">
+            {isBackendOffline && (
+              <button
+                type="button"
+                onClick={() => void refreshProfile()}
+                className="flex-1 py-2.5 px-4 text-xs font-semibold text-white bg-[#2563EB] rounded-md hover:bg-[#1D4ED8]"
+              >
+                Retry Connection
+              </button>
+            )}
+            {onOpenCustomerPortal && (
+              <button
+                type="button"
+                onClick={onOpenCustomerPortal}
+                className="flex-1 py-2.5 px-4 text-xs font-semibold text-white bg-[#102B50] border border-[#2457A7] rounded-md hover:bg-[#2457A7]"
+              >
+                Customer Banking Portal
+              </button>
+            )}
             <button
               type="button"
               onClick={() => void signOutUser()}
-              className="flex-1 py-2.5 px-4 text-sm font-semibold text-white bg-[#2563EB] rounded-md hover:bg-[#1D4ED8] transition-colors"
+              className="flex-1 py-2.5 px-4 text-xs font-semibold text-slate-200 bg-[#1E293B] rounded-md hover:bg-slate-700"
             >
               Switch Account
             </button>
             <button
               type="button"
               onClick={onExitAdmin}
-              className="flex-1 py-2.5 px-4 text-sm font-semibold text-slate-200 bg-[#1E293B] rounded-md hover:bg-slate-700 transition-colors"
+              className="flex-1 py-2.5 px-4 text-xs font-semibold text-slate-300 border border-[#1E293B] rounded-md hover:bg-[#1E293B]"
             >
               Public Site
             </button>
@@ -414,56 +432,55 @@ export function AdminPanel({ onExitAdmin }: AdminPanelProps) {
     );
   }
 
-  const moduleTitle =
-    activeModule === 'approvals'
-      ? 'Transaction Approvals & Ledger'
-      : activeModule === 'accounts'
-        ? 'Client Account Monitoring'
-        : 'Live Support Inbox';
+  const staffUser = authMe?.user ?? null;
+  const staffRole = staffUser?.role ?? 'support_officer';
+  const canOperateAccounts =
+    staffRole === 'operations_admin' || staffRole === 'super_admin';
+  const isSuperAdmin = staffRole === 'super_admin';
 
   const moduleNav: Array<{
     id: AdminModule;
     label: string;
-    count: number;
-    highlight?: boolean;
-    icon: typeof ClipboardCheck;
+    icon: typeof LayoutDashboard;
+    badge?: number;
   }> = [
-    {
-      id: 'approvals',
-      label: 'Approvals & Ledger',
-      count: pendingApprovalsCount,
-      highlight: pendingApprovalsCount > 0,
-      icon: ClipboardCheck,
-    },
-    {
-      id: 'accounts',
-      label: 'Monitor Accounts',
-      count: accounts.length,
-      icon: Users,
-    },
+    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'customers', label: 'Customers', icon: Users },
+    { id: 'accounts', label: 'Accounts', icon: Wallet },
+    { id: 'transactions', label: 'Transactions', icon: ListOrdered },
+    { id: 'approvals', label: 'Pending Approvals', icon: ClipboardCheck },
     {
       id: 'chat',
-      label: 'Live Support Chat',
-      count: unreadChatCount,
-      highlight: unreadChatCount > 0,
+      label: 'Support Desk',
       icon: MessageSquareText,
+      badge: unreadChatCount > 0 ? unreadChatCount : undefined,
     },
+    { id: 'staff', label: 'Staff & Permissions', icon: UserCog },
+    { id: 'audit', label: 'Audit Logs', icon: FileSearch },
+    { id: 'reports', label: 'Reports', icon: BarChart3 },
+    { id: 'settings', label: 'Settings', icon: Settings },
   ];
+
+  const currentModuleTitle =
+    moduleNav.find((m) => m.id === activeModule)?.label ?? 'Dashboard';
 
   return (
     <div className="h-screen bg-[#0B111A] text-slate-100 flex overflow-hidden">
       {/* Left Sidebar (Desktop) */}
-      <aside className="hidden lg:flex w-64 shrink-0 bg-[#111827] border-r border-[#1E293B] flex-col justify-between">
+      <aside className="hidden lg:flex w-64 shrink-0 bg-[#111827] border-r border-[#1E293B] flex-col justify-between overflow-y-auto">
         <div>
-          <div className="h-16 px-5 border-b border-[#1E293B] flex items-center">
+          <div className="h-16 px-5 border-b border-[#1E293B] flex items-center justify-between">
             <span className="text-sm font-semibold tracking-tight text-white">
               Cytitrustfund Ops
             </span>
+            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#0B111A] border border-[#1E293B] text-[#C5A46D]">
+              ADMIN
+            </span>
           </div>
 
-          <nav aria-label="Operations modules" className="p-3 space-y-1">
-            <p className="px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
-              Operations Modules
+          <nav aria-label="Administrator modules" className="p-3 space-y-1">
+            <p className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-500">
+              10-Module Banking Desk
             </p>
             {moduleNav.map((item) => {
               const Icon = item.icon;
@@ -473,7 +490,7 @@ export function AdminPanel({ onExitAdmin }: AdminPanelProps) {
                   key={item.id}
                   type="button"
                   onClick={() => setActiveModule(item.id)}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-md text-sm transition-colors ${
+                  className={`w-full flex items-center justify-between px-3 py-2 rounded-md text-xs transition-colors ${
                     active
                       ? 'bg-[#1E293B] text-white font-semibold'
                       : 'text-slate-400 hover:text-slate-100 hover:bg-[#1E293B]/50'
@@ -483,15 +500,11 @@ export function AdminPanel({ onExitAdmin }: AdminPanelProps) {
                     <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span className="truncate">{item.label}</span>
                   </span>
-                  <span
-                    className={`font-mono tabular-nums text-xs ${
-                      item.highlight
-                        ? 'text-amber-400 font-semibold'
-                        : 'text-slate-500'
-                    }`}
-                  >
-                    {item.count}
-                  </span>
+                  {item.badge !== undefined && (
+                    <span className="font-mono tabular-nums text-[11px] text-amber-400 font-semibold">
+                      {item.badge}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -499,8 +512,8 @@ export function AdminPanel({ onExitAdmin }: AdminPanelProps) {
 
           {activeModule === 'chat' && (
             <div className="p-3 pt-4 border-t border-[#1E293B] space-y-1">
-              <p className="px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
-                Chat Filters
+              <p className="px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-500">
+                Support Queue Filters
               </p>
               {(
                 [
@@ -514,7 +527,7 @@ export function AdminPanel({ onExitAdmin }: AdminPanelProps) {
                   key={id}
                   type="button"
                   onClick={() => setFilter(id)}
-                  className={`w-full text-left px-3 py-2 rounded-md text-xs transition-colors ${
+                  className={`w-full text-left px-3 py-1.5 rounded-md text-xs transition-colors ${
                     filter === id
                       ? 'bg-[#2563EB]/20 text-[#38BDF8] font-semibold'
                       : 'text-slate-400 hover:text-white'
@@ -530,7 +543,10 @@ export function AdminPanel({ onExitAdmin }: AdminPanelProps) {
         <div className="p-4 border-t border-[#1E293B] space-y-3">
           <div className="space-y-0.5">
             <p className="text-xs font-semibold text-white truncate">
-              {user.displayName || 'Administrator'}
+              {staffUser?.full_name || user.displayName || 'Administrator'}
+            </p>
+            <p className="text-[11px] text-[#38BDF8] truncate font-medium">
+              {staffUser?.role_display || 'Support Desk Admin'}
             </p>
             <p className="text-[11px] text-slate-400 truncate font-mono">
               {user.email}
@@ -544,7 +560,7 @@ export function AdminPanel({ onExitAdmin }: AdminPanelProps) {
               className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold text-slate-200 bg-[#1E293B] rounded-md hover:bg-slate-700 transition-colors"
             >
               <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>View Public Site</span>
+              <span>Public Site</span>
             </button>
             <button
               type="button"
@@ -566,14 +582,11 @@ export function AdminPanel({ onExitAdmin }: AdminPanelProps) {
             <span className="text-xs text-slate-500 hidden sm:inline">
               Operations Desk
             </span>
-            <span
-              className="text-xs text-slate-600 hidden sm:inline"
-              aria-hidden="true"
-            >
+            <span className="text-xs text-slate-600 hidden sm:inline" aria-hidden="true">
               /
             </span>
             <h1 className="text-sm font-semibold text-white truncate">
-              {moduleTitle}
+              {currentModuleTitle}
             </h1>
           </div>
 
@@ -621,26 +634,97 @@ export function AdminPanel({ onExitAdmin }: AdminPanelProps) {
                     : 'text-slate-400 hover:text-white bg-[#0B111A]'
                 }`}
               >
-                {item.label} ({item.count})
+                {item.label}
               </button>
             );
           })}
         </div>
 
-        {/* Module Body */}
-        {activeModule === 'approvals' ? (
-          <AdminApprovalsView
-            transactions={transactions}
-            loaded={transactionsLoaded}
+        {/* Backend Offline Notice when running Support Desk only */}
+        {isBackendOffline && activeModule !== 'chat' && (
+          <div className="m-6 bg-[#111827] border border-red-900/50 rounded-lg p-6 max-w-xl space-y-4">
+            <div className="flex items-center gap-2.5 text-red-300 text-sm font-semibold">
+              <ServerCrash className="w-5 h-5" aria-hidden="true" />
+              <span>Django Banking Backend Offline</span>
+            </div>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              {profileError} Start the local Python Django REST server (`cytitrustfund-backend`) to load customers, multi-currency balances, double-entry ledger approvals, audit logs, and financial reports. The Firestore Live Support Desk remains available right now.
+            </p>
+            <div className="flex flex-wrap gap-3">
+              <button
+                type="button"
+                onClick={() => void refreshProfile()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded bg-[#2563EB] text-white hover:bg-[#1D4ED8]"
+              >
+                <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Retry Backend Connection</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveModule('chat')}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded bg-[#1E293B] text-slate-200 hover:bg-slate-700"
+              >
+                <MessageSquareText className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Open Support Desk</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Active Module Body */}
+        {!isBackendOffline && activeModule === 'dashboard' && (
+          <AdminDashboardView onNavigate={(id) => setActiveModule(id as AdminModule)} />
+        )}
+        {!isBackendOffline && activeModule === 'customers' && (
+          <AdminCustomersView
+            canEdit={canOperateAccounts}
+            initiatorEmail={user.email || ''}
           />
-        ) : activeModule === 'accounts' ? (
+        )}
+        {!isBackendOffline && activeModule === 'accounts' && (
           <AdminAccountsView
-            accounts={accounts}
-            accountsLoaded={accountsLoaded}
-            transactions={transactions}
+            canEdit={canOperateAccounts}
+            initiatorEmail={user.email || ''}
           />
-        ) : (
-          /* Live Support Chat Inbox */
+        )}
+        {!isBackendOffline && activeModule === 'transactions' && (
+          <AdminTransactionsView canReverse={canOperateAccounts} />
+        )}
+        {!isBackendOffline && activeModule === 'approvals' && staffUser && (
+          <AdminApprovalsView
+            currentUserId={staffUser.id}
+            currentUserRole={staffUser.role}
+          />
+        )}
+        {!isBackendOffline && activeModule === 'staff' && staffUser && (
+          <AdminStaffView
+            isSuperAdmin={isSuperAdmin}
+            currentUserId={staffUser.id}
+          />
+        )}
+        {!isBackendOffline && activeModule === 'audit' && (
+          <AdminAuditLogsView role={staffRole} />
+        )}
+        {!isBackendOffline && activeModule === 'reports' && <AdminReportsView />}
+        {!isBackendOffline && activeModule === 'settings' && staffUser && (
+          <AdminSettingsView authUser={staffUser} />
+        )}
+
+        {/* Module 6: Preserved Firestore Live Support Chat Inbox */}
+        {activeModule === 'chat' && !isFirestoreChatAdmin && (
+          <div className="flex-1 p-6">
+            <div className="max-w-lg bg-[#111827] border border-[#1E293B] rounded-md p-6 space-y-2">
+              <p className="text-sm font-semibold text-white">
+                Firestore Live Chat Authorization Required
+              </p>
+              <p className="text-xs text-slate-400 leading-relaxed">
+                Live support chat threads are stored in Firestore and require the signed-in Google account to be registered in the Firestore administrator allowlist.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {activeModule === 'chat' && isFirestoreChatAdmin && (
           <div className="flex-1 flex min-h-0">
             <section
               aria-label="Conversation queue"
@@ -660,10 +744,7 @@ export function AdminPanel({ onExitAdmin }: AdminPanelProps) {
                   </div>
                 ) : filteredThreads.length === 0 ? (
                   <div className="p-8 text-center space-y-2">
-                    <Inbox
-                      className="w-7 h-7 text-slate-600 mx-auto"
-                      aria-hidden="true"
-                    />
+                    <Inbox className="w-7 h-7 text-slate-600 mx-auto" aria-hidden="true" />
                     <p className="text-sm font-medium text-slate-300">
                       No conversations found
                     </p>
@@ -713,10 +794,7 @@ export function AdminPanel({ onExitAdmin }: AdminPanelProps) {
                           </span>
                           {thread.unreadForAdmin > 0 && (
                             <>
-                              <span
-                                className="text-slate-600"
-                                aria-hidden="true"
-                              >
+                              <span className="text-slate-600" aria-hidden="true">
                                 ·
                               </span>
                               <span className="text-amber-400 font-semibold font-mono tabular-nums">
@@ -740,10 +818,7 @@ export function AdminPanel({ onExitAdmin }: AdminPanelProps) {
               {!selectedThread ? (
                 <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-3">
                   <div className="w-12 h-12 rounded-lg bg-[#111827] border border-[#1E293B] text-slate-400 flex items-center justify-center">
-                    <MessageSquareText
-                      className="w-5 h-5"
-                      aria-hidden="true"
-                    />
+                    <MessageSquareText className="w-5 h-5" aria-hidden="true" />
                   </div>
                   <h2 className="text-base font-semibold text-white">
                     Select a conversation
@@ -779,9 +854,7 @@ export function AdminPanel({ onExitAdmin }: AdminPanelProps) {
                                 : 'text-slate-400'
                             }`}
                           >
-                            {selectedThread.status === 'open'
-                              ? 'Open'
-                              : 'Resolved'}
+                            {selectedThread.status === 'open' ? 'Open' : 'Resolved'}
                           </span>
                         </div>
                         <p className="text-xs text-slate-400 truncate font-mono">
@@ -811,10 +884,7 @@ export function AdminPanel({ onExitAdmin }: AdminPanelProps) {
                         </>
                       ) : (
                         <>
-                          <RotateCcw
-                            className="w-3.5 h-3.5"
-                            aria-hidden="true"
-                          />
+                          <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>Reopen Thread</span>
                         </>
                       )}
@@ -880,10 +950,7 @@ export function AdminPanel({ onExitAdmin }: AdminPanelProps) {
                       ))}
                     </div>
 
-                    <form
-                      onSubmit={handleFormSubmit}
-                      className="flex items-end gap-3"
-                    >
+                    <form onSubmit={handleFormSubmit} className="flex items-end gap-3">
                       <textarea
                         rows={2}
                         value={replyDraft}

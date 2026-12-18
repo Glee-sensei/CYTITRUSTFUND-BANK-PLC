@@ -2,37 +2,68 @@ import { useState } from 'react';
 import { Menu, X } from 'lucide-react';
 import { DesktopNavigation, MobileNavigation } from './Navigation';
 import type { ModalKind } from './InfoModal';
+import { useFirebaseAuth } from '../context/FirebaseAuthContext';
+import cytitrustfundLogo from '../assets/images/cytitrustfund-logo.png';
 
 interface HeaderProps {
   onOpenModal: (kind: ModalKind) => void;
+  onOpenCustomerPortal?: () => void;
 }
 
-export function Header({ onOpenModal }: HeaderProps) {
+export function Header({ onOpenModal, onOpenCustomerPortal }: HeaderProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const { user } = useFirebaseAuth();
 
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-sm border-b border-[#E2E7ED]">
-      <div className="max-w-7xl mx-auto px-5 sm:px-6 lg:px-8 h-20 flex items-center justify-end lg:justify-between gap-6">
+      <div className="max-w-7xl mx-auto px-5 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-6">
+        {/* Left: Official Cytitrustfund Bank Plc Logo & Wordmark */}
+        <a
+          href="#top"
+          className="flex items-center gap-3 shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#2457A7]"
+        >
+          <img
+            src={cytitrustfundLogo}
+            alt="Cytitrustfund Bank Plc"
+            className="h-10 sm:h-11 w-auto object-contain"
+          />
+          <span className="hidden xl:inline-block text-xs font-bold tracking-[0.12em] uppercase text-[#102B50]">
+            CYTITRUSTFUND BANK PLC
+          </span>
+        </a>
+
         {/* Centre: Desktop Navigation */}
         <DesktopNavigation onOpenModal={onOpenModal} />
 
-        {/* Right: Sign In + Open an Account + Mobile Menu Toggle */}
+        {/* Right: Sign In / Portal + Open an Account + Mobile Menu Toggle */}
         <div className="flex items-center gap-3 shrink-0">
-          <button
-            type="button"
-            onClick={() => onOpenModal('signin')}
-            className="hidden sm:inline-flex items-center px-3.5 py-2 text-sm font-semibold text-[#102B50] hover:text-[#2457A7] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2457A7]"
-          >
-            Sign In
-          </button>
+          {user && onOpenCustomerPortal ? (
+            <button
+              type="button"
+              onClick={onOpenCustomerPortal}
+              className="hidden sm:inline-flex items-center px-4 py-2.5 text-sm font-semibold text-white bg-[#102B50] rounded-md hover:bg-[#2457A7] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#102B50]"
+            >
+              Online Banking
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => onOpenModal('signin')}
+                className="hidden sm:inline-flex items-center px-3.5 py-2 text-sm font-semibold text-[#102B50] hover:text-[#2457A7] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2457A7]"
+              >
+                Sign In
+              </button>
 
-          <button
-            type="button"
-            onClick={() => onOpenModal('open-account')}
-            className="hidden sm:inline-flex items-center px-4 py-2.5 text-sm font-semibold text-white bg-[#102B50] rounded-md hover:bg-[#2457A7] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#102B50]"
-          >
-            Open an Account
-          </button>
+              <button
+                type="button"
+                onClick={() => onOpenModal('open-account')}
+                className="hidden sm:inline-flex items-center px-4 py-2.5 text-sm font-semibold text-white bg-[#102B50] rounded-md hover:bg-[#2457A7] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#102B50]"
+              >
+                Open an Account
+              </button>
+            </>
+          )}
 
           <button
             type="button"

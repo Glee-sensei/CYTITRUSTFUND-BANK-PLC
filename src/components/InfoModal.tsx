@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { useFirebaseAuth } from '../context/FirebaseAuthContext';
 import { signInWithGoogle } from '../lib/firebase';
-import { ensureUserBankAccount } from '../lib/bankingService';
 
 export type ModalKind =
   | 'signin'
@@ -16,6 +15,7 @@ interface InfoModalProps {
   kind: ModalKind | null;
   onClose: () => void;
   onOpenAdmin?: () => void;
+  onOpenCustomerPortal?: () => void;
 }
 
 const MODAL_CONTENT: Record<
@@ -31,24 +31,24 @@ const MODAL_CONTENT: Record<
     subtitle: 'Digital Banking Access',
     title: 'Online Banking Sign In',
     body: [
-      'Sign in with your Google account to view your live USD, EUR, and GBP balances, submit transaction requests for administrator review, and track your real-time account history.',
+      'Sign in with your Google account to open the Customer Banking Portal, review your segregated USD, EUR, and GBP balances, initiate transfers, and track ledger statements.',
     ],
     bullets: [
       'Supported account currencies: USD, EUR, and GBP',
-      'Live administrator approval workflow and account monitoring',
+      'Maker-checker approval workflow backed by double-entry ledger records',
     ],
   },
   'open-account': {
     subtitle: 'Account Onboarding',
     title: 'Open an Account with Cytitrustfund Bank Plc',
     body: [
-      'Cytitrustfund Bank Plc offers Personal Banking and Multi-Currency accounts denominated in United States Dollars (USD), Euros (EUR), and British Pounds (GBP).',
-      'Sign in with Google below to activate your multi-currency account profile immediately.',
+      'Cytitrustfund Bank Plc offers Personal Banking and Multi-Currency accounts denominated exclusively in United States Dollars (USD), Euros (EUR), and British Pounds (GBP).',
+      'Sign in with Google below to register your customer profile and open your first multi-currency account.',
     ],
     bullets: [
-      'Personal everyday account management',
-      'Segregated USD, EUR, and GBP account support',
-      'Real-time transfer requests and statement history tracking',
+      'Dedicated customer profile with unique CTF-YYYY-XXXX reference',
+      'Segregated USD, EUR, and GBP accounts starting at 0.00 balance',
+      'Customer-to-customer transfers and full statement history tracking',
     ],
   },
   faq: {
@@ -56,33 +56,38 @@ const MODAL_CONTENT: Record<
     title: 'Frequently Asked Questions',
     body: [
       'Which currencies does Cytitrustfund Bank Plc support? Accounts are offered exclusively in United States Dollars (USD), Euros (EUR), and British Pounds (GBP).',
-      'How are transactions processed? Client transfer and deposit requests enter a pending review state until approved by an administrator, updating your live balance immediately upon approval.',
+      'How are transactions processed? Customer transfers and administrative credit or debit entries enter Pending Approval status until independently authorized by a Transaction Approver.',
     ],
   },
   contact: {
     subtitle: 'Customer Support',
     title: 'Contact Cytitrustfund Bank Plc',
     body: [
-      'For questions regarding account services, supported currencies, or pending transactions, use the floating Live Chat button in the bottom-right corner to reach an administrator directly.',
+      'For questions regarding account services, supported currencies, or pending transactions, use the floating Live Chat button in the bottom-right corner to reach a support officer directly.',
     ],
   },
   privacy: {
     subtitle: 'Legal Information',
     title: 'Privacy Policy',
     body: [
-      'Authenticated sessions store only your verified account profile, multi-currency balances, transaction records, and live support messages within secured database rules.',
+      'Authenticated sessions store your verified account profile, multi-currency ledger records, audit trail, and live support messages under strict role-based access controls.',
     ],
   },
   terms: {
     subtitle: 'Legal Information',
     title: 'Terms and Conditions',
     body: [
-      'Cytitrustfund Bank Plc is an academic software engineering simulation. Account balances and transactions demonstrate real-time multi-currency banking administration.',
+      'Cytitrustfund Bank Plc is an academic software engineering simulation. Account balances and transactions demonstrate multi-currency banking administration and double-entry accounting.',
     ],
   },
 };
 
-export function InfoModal({ kind, onClose, onOpenAdmin }: InfoModalProps) {
+export function InfoModal({
+  kind,
+  onClose,
+  onOpenAdmin,
+  onOpenCustomerPortal,
+}: InfoModalProps) {
   const { user } = useFirebaseAuth();
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -108,14 +113,11 @@ export function InfoModal({ kind, onClose, onOpenAdmin }: InfoModalProps) {
     setErrorMsg(null);
     setLoading(true);
     try {
-      const targetUser = user ?? (await signInWithGoogle()).user;
-      if (targetUser) {
-        await ensureUserBankAccount(targetUser);
+      if (!user) {
+        await signInWithGoogle();
       }
       onClose();
-      document
-        .getElementById('digital-banking')
-        ?.scrollIntoView({ behavior: 'smooth' });
+      onOpenCustomerPortal?.();
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
       if (!msg.includes('popup-closed-by-user')) {
@@ -200,7 +202,7 @@ export function InfoModal({ kind, onClose, onOpenAdmin }: InfoModalProps) {
                 onClick={onOpenAdmin}
                 className="px-4 py-2.5 text-sm font-semibold text-[#102B50] bg-[#F4F6F8] border border-[#E2E7ED] rounded-md hover:bg-[#E2E7ED]/70 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2457A7]"
               >
-                Administrator Panel
+                Staff Operations Console
               </button>
             )}
 
@@ -214,7 +216,7 @@ export function InfoModal({ kind, onClose, onOpenAdmin }: InfoModalProps) {
                 {loading
                   ? 'Connecting...'
                   : user
-                    ? 'Open My Online Account'
+                    ? 'Open Customer Portal'
                     : 'Sign In with Google'}
               </button>
             )}
