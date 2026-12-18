@@ -3,9 +3,10 @@ import cytitrustfundLogo from '../assets/images/cytitrustfund-logo.png';
 
 interface FooterProps {
   onOpenModal: (kind: ModalKind) => void;
+  onOpenAdmin?: () => void;
 }
 
-export function Footer({ onOpenModal }: FooterProps) {
+export function Footer({ onOpenModal, onOpenAdmin }: FooterProps) {
   return (
     <footer className="bg-[#102B50] text-slate-200">
       <div className="max-w-7xl mx-auto px-5 sm:px-6 lg:px-8 py-14 lg:py-16">
@@ -126,6 +127,17 @@ export function Footer({ onOpenModal }: FooterProps) {
                     Customer Support
                   </button>
                 </li>
+                {onOpenAdmin && (
+                  <li>
+                    <button
+                      type="button"
+                      onClick={onOpenAdmin}
+                      className="text-left text-[#C5A46D] hover:text-white transition-colors"
+                    >
+                      Administrator Panel
+                    </button>
+                  </li>
+                )}
               </ul>
             </div>
 

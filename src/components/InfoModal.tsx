@@ -12,6 +12,7 @@ export type ModalKind =
 interface InfoModalProps {
   kind: ModalKind | null;
   onClose: () => void;
+  onOpenAdmin?: () => void;
 }
 
 const MODAL_CONTENT: Record<
@@ -82,7 +83,7 @@ const MODAL_CONTENT: Record<
   },
 };
 
-export function InfoModal({ kind, onClose }: InfoModalProps) {
+export function InfoModal({ kind, onClose, onOpenAdmin }: InfoModalProps) {
   useEffect(() => {
     if (!kind) return;
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -159,7 +160,16 @@ export function InfoModal({ kind, onClose }: InfoModalProps) {
             </ul>
           )}
 
-          <div className="pt-4 flex justify-end">
+          <div className="pt-4 flex flex-wrap items-center justify-end gap-3">
+            {kind === 'signin' && onOpenAdmin && (
+              <button
+                type="button"
+                onClick={onOpenAdmin}
+                className="px-4 py-2.5 text-sm font-semibold text-[#102B50] bg-[#F4F6F8] border border-[#E2E7ED] rounded-md hover:bg-[#E2E7ED]/70 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2457A7]"
+              >
+                Administrator Panel
+              </button>
+            )}
             <button
               type="button"
               onClick={onClose}
